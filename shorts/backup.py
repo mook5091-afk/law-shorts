@@ -250,7 +250,8 @@ def run(args, settings: Settings) -> int:
                     "body_label": "핵심 한 줄", "holding": script["conclusion"]}
             video = build_video(settings, card, script, workdir / "build", workdir / "short.mp4")
             tags = " ".join(dict.fromkeys(script["hashtags"] + ["#인사총무", "#Shorts"]))
-            text = f"{script['caption']}\n\n📌 {job['title']}\n{job['url']}\n※ {DISCLAIMER_NARRATION}\n\n{tags}"
+            promo = f"\n\n👉 {settings.promo_text}" if settings.promo_text else ""
+            text = f"{script['caption']}{promo}\n\n📌 {job['title']}\n{job['url']}\n※ {DISCLAIMER_NARRATION}\n\n{tags}"
             urls = {}
             for p in targets:
                 try:

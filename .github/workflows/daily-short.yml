@@ -60,6 +60,7 @@ jobs:
           ENABLE_INSTAGRAM: ${{ vars.ENABLE_INSTAGRAM }}
           ENABLE_YOUTUBE: ${{ vars.ENABLE_YOUTUBE }}
           YT_PRIVACY: ${{ vars.YT_PRIVACY }}
+          PROMO_TEXT: ${{ vars.PROMO_TEXT }}
           IG_USER_ID: ${{ secrets.IG_USER_ID }}
           IG_ACCESS_TOKEN: ${{ secrets.IG_ACCESS_TOKEN }}
           YT_CLIENT_ID: ${{ secrets.YT_CLIENT_ID }}

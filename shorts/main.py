@@ -73,16 +73,17 @@ def _tags(script: dict, platform: str, limit: int) -> str:
     return " ".join(list(dict.fromkeys(script["hashtags"] + PLATFORM_TAGS[platform]))[:limit])
 
 
-def build_texts(case: dict, script: dict) -> dict[str, str]:
+def build_texts(case: dict, script: dict, promo: str = "") -> dict[str, str]:
+    promo = f"\n\n👉 {promo}" if promo else ""
     source = f"{case['court']} {case['date']} {case['case_no']} ({case['title']})"
     disclaimer = f"※ {DISCLAIMER_NARRATION}\n※ 개별 사안은 노무사·변호사와 상담하세요."
     return {
-        "ig_caption": f"{script['caption']}\n\n📌 판례: {source}\n{disclaimer}\n\n{_tags(script, 'instagram', 12)}",
+        "ig_caption": f"{script['caption']}{promo}\n\n📌 판례: {source}\n{disclaimer}\n\n{_tags(script, 'instagram', 12)}",
         "yt_title": f"{script['youtube_title'] or case['title']} #Shorts",
-        "yt_desc": (f"{script['caption']}\n\n판례: {source}\n판결요지: {case['holding']}\n\n{disclaimer}\n\n"
+        "yt_desc": (f"{script['caption']}{promo}\n\n판례: {source}\n판결요지: {case['holding']}\n\n{disclaimer}\n\n"
                     f"{_tags(script, 'youtube', 10)}"),
         # 틱톡은 자동 업로드가 없으므로(앱 심사 전엔 비공개만 가능) 붙여넣기용 캡션을 만든다
-        "tiktok_caption": f"{script['caption']}\n※ {DISCLAIMER}\n{_tags(script, 'tiktok', 6)}",
+        "tiktok_caption": f"{script['caption']}{promo}\n※ {DISCLAIMER}\n{_tags(script, 'tiktok', 6)}",
     }
 
 
@@ -138,7 +139,7 @@ def run(args: argparse.Namespace, settings: Settings) -> int:
 
     # 3) 음성 + 영상
     video = build_video(settings, case, script, workdir / "build", workdir / "short.mp4", offline=args.offline)
-    texts = build_texts(case, script)
+    texts = build_texts(case, script, settings.promo_text)
     ig_caption, yt_title, yt_desc = texts["ig_caption"], texts["yt_title"], texts["yt_desc"]
     (workdir / "post.txt").write_text(
         f"[Instagram]\n{ig_caption}\n\n[YouTube]\n{yt_title}\n\n{yt_desc}\n\n[TikTok]\n{texts['tiktok_caption']}\n",

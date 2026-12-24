@@ -44,7 +44,7 @@ IG_RE = re.compile(r"instagram\.com/(?:reel|reels|p)/([A-Za-z0-9_-]{5,40})")
 IG_ID_RE = re.compile(r"^\d{5,30}$")
 IG_METRICS = ["views", "reach", "likes", "comments", "shares", "saved", "ig_reels_avg_watch_time"]
 
-DETAIL_HEADER = ["포스트ID", "제목", "형식", "언어", "플랫폼", "링크", "게시일", "경과일",
+DETAIL_HEADER = ["포스트ID", "제목", "형식", "언어", "플랫폼", "채널", "링크", "게시일", "경과일",
                  "조회수", "평균시청률(%)", "평균시청시간(초)", "좋아요", "댓글", "공유", "저장",
                  "영상길이(초)", "수집시각"]
 
@@ -131,7 +131,7 @@ def summarize(posts: list[dict], now: dt.datetime, min_age_days: int) -> list[li
     """플랫폼별, 플랫폼×형식별 요약 표(게시 후 min_age_days 지난 영상만)."""
     ripe = [p for p in posts if p.get("posted") and (now - p["posted"]).days >= min_age_days
             and p.get("views") is not None]
-    header = ["구분", "플랫폼", "형식", "영상 수", "조회수 중앙값", "평균시청률 평균(%)", "시청률 있는 영상 수"]
+    header = ["구분", "플랫폼", "형식/채널", "영상 수", "조회수 중앙값", "평균시청률 평균(%)", "시청률 있는 영상 수"]
     out: list[list] = [header]
 
     def row(label, plat, fmt, items):
@@ -144,6 +144,9 @@ def summarize(posts: list[dict], now: dt.datetime, min_age_days: int) -> list[li
         items = [p for p in ripe if p["platform"] == plat]
         if items:
             out.append(row("플랫폼 전체", plat, "전체", items))
+    # 한국어·영어 채널은 시청자가 달라 섞으면 비교가 왜곡되므로 채널별로도 나눈다
+    for ch in sorted({p["channel"] for p in ripe if p.get("channel")}):
+        out.append(row("채널별", "youtube", ch, [p for p in ripe if p.get("channel") == ch]))
     fmts = sorted({p["format"] for p in ripe})
     for plat in ("youtube", "instagram"):
         for f in fmts:
@@ -169,51 +172,86 @@ def _iso_duration_sec(s: str) -> int | None:
     return d * 86400 + h * 3600 + mi * 60 + se
 
 
+def _yt_error(e: Exception) -> str:
+    status = getattr(e, "status_code", None)
+    return f"HTTP {status}" if status else type(e).__name__  # 원문에는 토큰 정보가 섞일 수 있어 종류만 남김
+
+
 def fetch_youtube(settings: Settings, posts: list[dict], notes: list[str]) -> None:
+    """조회수는 모든 영상, 시청률은 '토큰이 연결된 채널'의 영상만 가져온다.
+
+    Analytics API는 로그인한 채널 자신의 영상만 보여주므로, 채널마다 자기 토큰으로 따로 요청한다.
+    """
+    from google.auth.exceptions import GoogleAuthError
     from googleapiclient.discovery import build
     from googleapiclient.errors import HttpError
 
     items = [p for p in posts if p["platform"] == "youtube"]
     if not items:
         return
-    creds = google_credentials(settings)
     by_id = {p["key"]: p for p in items}
     ids = list(by_id)
     try:
-        yt = build("youtube", "v3", credentials=creds, cache_discovery=False)
+        yt = build("youtube", "v3", credentials=google_credentials(settings), cache_discovery=False)
         for i in range(0, len(ids), 50):
-            res = yt.videos().list(part="statistics,contentDetails", id=",".join(ids[i:i + 50]),
+            res = yt.videos().list(part="snippet,statistics,contentDetails", id=",".join(ids[i:i + 50]),
                                    maxResults=50).execute()
             for v in res.get("items", []):
                 p = by_id.get(v["id"])
                 if not p:
                     continue
-                st = v.get("statistics", {})
+                st, sn = v.get("statistics", {}), v.get("snippet", {})
+                p["channel_id"], p["channel"] = sn.get("channelId", ""), sn.get("channelTitle", "")
                 p["views"] = int(st.get("viewCount", 0))
                 p["likes"] = int(st.get("likeCount", 0)) if "likeCount" in st else None
                 p["comments"] = int(st.get("commentCount", 0)) if "commentCount" in st else None
                 p["duration"] = _iso_duration_sec(v.get("contentDetails", {}).get("duration", ""))
-    except HttpError as e:
-        notes.append(f"유튜브 조회수 조회 실패(토큰에 youtube.readonly 권한 필요): HTTP {e.status_code}")
+    except (HttpError, GoogleAuthError) as e:
+        notes.append(f"유튜브 조회수 조회 실패(토큰에 youtube.readonly 권한 필요): {_yt_error(e)}")
         return
 
-    try:
-        ya = build("youtubeAnalytics", "v2", credentials=creds, cache_discovery=False)
-        today = dt.datetime.now(KST).date().isoformat()
-        for i in range(0, len(ids), 200):
-            res = ya.reports().query(
-                ids="channel==MINE", startDate="2020-01-01", endDate=today,
-                metrics="views,averageViewDuration,averageViewPercentage", dimensions="video",
-                filters="video==" + ",".join(ids[i:i + 200]), maxResults=200).execute()
-            cols = [c["name"] for c in res.get("columnHeaders", [])]
-            for r in res.get("rows", []):
-                rec = dict(zip(cols, r))
-                p = by_id.get(rec.get("video"))
-                if p:
-                    p["avg_watch_sec"] = rec.get("averageViewDuration")
-                    p["view_pct"] = round(float(rec.get("averageViewPercentage", 0)), 1)
-    except HttpError as e:
-        notes.append(f"유튜브 시청률 조회 실패(토큰에 yt-analytics.readonly 권한 필요): HTTP {e.status_code}")
+    connected: set[str] = set()
+    for name, token in (("YT_REFRESH_TOKEN", settings.yt_refresh_token),
+                        ("YT_REFRESH_TOKEN_EN", settings.yt_refresh_token_en)):
+        if not token:
+            continue
+        try:
+            creds = google_credentials(settings, token)
+            me = build("youtube", "v3", credentials=creds, cache_discovery=False
+                       ).channels().list(part="snippet", mine=True).execute().get("items", [])
+            if not me:
+                notes.append(f"{name}: 연결된 유튜브 채널이 없음")
+                continue
+            cid, title = me[0]["id"], me[0].get("snippet", {}).get("title", "")
+            if cid in connected:
+                notes.append(f"{name}: 이미 연결된 채널({title})과 같음 — 다른 채널을 골라 다시 발급하세요")
+                continue
+            connected.add(cid)
+            notes.append(f"{name} → 채널 '{title}'")
+            _fetch_view_pct(build("youtubeAnalytics", "v2", credentials=creds, cache_discovery=False),
+                            {k: p for k, p in by_id.items() if p.get("channel_id") == cid})
+        except (HttpError, GoogleAuthError) as e:  # 한 채널 실패가 다른 채널을 막지 않게
+            notes.append(f"{name}: 시청률 조회 실패(yt-analytics.readonly 권한 필요): {_yt_error(e)}")
+    for title in sorted({p.get("channel") or "?" for p in items
+                         if p.get("channel_id") and p["channel_id"] not in connected}):
+        notes.append(f"채널 '{title}'은 토큰이 없어 시청률을 비움(조회수만 수집)")
+
+
+def _fetch_view_pct(ya, by_id: dict[str, dict]) -> None:
+    ids = list(by_id)
+    today = dt.datetime.now(KST).date().isoformat()
+    for i in range(0, len(ids), 200):
+        res = ya.reports().query(
+            ids="channel==MINE", startDate="2020-01-01", endDate=today,
+            metrics="views,averageViewDuration,averageViewPercentage", dimensions="video",
+            filters="video==" + ",".join(ids[i:i + 200]), maxResults=200).execute()
+        cols = [c["name"] for c in res.get("columnHeaders", [])]
+        for r in res.get("rows", []):
+            rec = dict(zip(cols, r))
+            p = by_id.get(rec.get("video"))
+            if p:
+                p["avg_watch_sec"] = rec.get("averageViewDuration")
+                p["view_pct"] = round(float(rec.get("averageViewPercentage", 0)), 1)
 
 
 # ---------- 인스타그램 ----------
@@ -306,7 +344,7 @@ def detail_rows(posts: list[dict], now: dt.datetime) -> list[list]:
     stamp = now.strftime("%Y-%m-%d %H:%M")
     for p in sorted(posts, key=lambda x: (x.get("posted") or now), reverse=True):
         age = (now - p["posted"]).days if p.get("posted") else ""
-        rows.append([p["id"], p["title"], p["format"], p["lang"], p["platform"], p["url"],
+        rows.append([p["id"], p["title"], p["format"], p["lang"], p["platform"], p.get("channel", ""), p["url"],
                      p["posted"].strftime("%Y-%m-%d") if p.get("posted") else "", age,
                      p.get("views"), p.get("view_pct"), p.get("avg_watch_sec"), p.get("likes"),
                      p.get("comments"), p.get("shares"), p.get("saved"), p.get("duration"), stamp])

@@ -69,11 +69,11 @@ def upload_instagram_reel(settings: Settings, video: Path, caption: str) -> str:
 
 
 # ---------- Google OAuth (YouTube 업로드 + 시트 읽기/쓰기 공용) ----------
-def google_credentials(settings: Settings):
+def google_credentials(settings: Settings, refresh_token: str = ""):
     from google.oauth2.credentials import Credentials
     # scopes=None: 발급 당시 동의한 권한(youtube.upload, spreadsheets)을 그대로 사용
     return Credentials(
-        token=None, refresh_token=settings.yt_refresh_token, client_id=settings.yt_client_id,
+        token=None, refresh_token=refresh_token or settings.yt_refresh_token, client_id=settings.yt_client_id,
         client_secret=settings.yt_client_secret, token_uri="https://oauth2.googleapis.com/token",
     )
 

@@ -25,6 +25,12 @@ def _flag(name: str, default: bool = False) -> bool:
     return v.lower() in {"1", "true", "yes", "on"}
 
 
+def clean_promo(text: str) -> str:
+    """상품 안내 문구 정리: 한 줄·150자 이내, 제어문자와 <>(유튜브 설명란에서 거부됨·태그 주입) 제거."""
+    text = "".join(" " if c.isspace() else c for c in text if c.isspace() or c.isprintable())
+    return " ".join(text.replace("<", "").replace(">", "").split())[:150]
+
+
 @dataclass
 class Settings:
     gemini_api_key: str = field(default_factory=lambda: _env("GEMINI_API_KEY"))
@@ -44,7 +50,12 @@ class Settings:
     yt_client_id: str = field(default_factory=lambda: _env("YT_CLIENT_ID"))
     yt_client_secret: str = field(default_factory=lambda: _env("YT_CLIENT_SECRET"))
     yt_refresh_token: str = field(default_factory=lambda: _env("YT_REFRESH_TOKEN"))
+    # (선택) 두 번째 채널(영어) 통계용 토큰. 업로드에는 쓰지 않고 성과 수집에서 읽기만 한다
+    yt_refresh_token_en: str = field(default_factory=lambda: _env("YT_REFRESH_TOKEN_EN"))
     yt_privacy: str = field(default_factory=lambda: _env("YT_PRIVACY", "public"))
+
+    # 캡션에 넣을 상품 안내 한 줄(비우면 넣지 않음). 프로필에 링크를 건 뒤에 켤 것
+    promo_text: str = field(default_factory=lambda: clean_promo(_env("PROMO_TEXT")))
 
     telegram_bot_token: str = field(default_factory=lambda: _env("TELEGRAM_BOT_TOKEN"))
     telegram_chat_id: str = field(default_factory=lambda: _env("TELEGRAM_CHAT_ID"))
@@ -55,7 +66,7 @@ class Settings:
         """로그/알림에서 가려야 할 비밀값 목록."""
         vals = [
             self.gemini_api_key, self.ig_access_token, self.yt_client_secret,
-            self.yt_refresh_token, self.telegram_bot_token,
+            self.yt_refresh_token, self.yt_refresh_token_en, self.telegram_bot_token,
         ]
         return [v for v in vals if len(v) >= 6]
 

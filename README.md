@@ -95,6 +95,7 @@ data/cases.json 에서 판례 1건 선택 (state.json으로 중복 발행 방지
 | `GEMINI_MODEL` | `gemini-2.5-flash` | 모델명이 바뀌거나 폐기되면 여기서 교체 |
 | `TTS_VOICE` | `ko-KR-SunHiNeural` | edge-tts 음성 (`ko-KR-InJoonNeural` 등) |
 | `YT_PRIVACY` | `public` | `public` / `unlisted` / `private` |
+| `PROMO_TEXT` | (없음) | 캡션에 넣을 상품 안내 한 줄(150자). **프로필에 상품 링크를 먼저 건 뒤** 등록 |
 
 ## 판례 추가하기
 
@@ -191,4 +192,5 @@ data/state.json   발행 이력·검증 실패 횟수
 - 비교 기준은 **평균 시청률 = 평균 시청시간 ÷ 영상 길이**입니다. 플랫폼마다 '완료율' 정의가 달라서 이 기준으로 맞췄습니다.
 - 필요 권한: 토큰 발급 스크립트가 `youtube.readonly`, `yt-analytics.readonly`(읽기 전용)을 함께 요청합니다.
 - 틱톡: 공식 API는 앱 심사 전에는 비공개 게시만 가능하므로 자동 업로드하지 않습니다. 매 실행의 Artifact에 있는 `short.mp4`와 `post.txt`의 `[TikTok]` 캡션으로 직접 올리세요.
+- **채널이 2개일 때:** 유튜브 시청률은 토큰을 발급한 채널 것만 볼 수 있습니다. `YT_REFRESH_TOKEN`은 한국어 채널로, `YT_REFRESH_TOKEN_EN`(선택)은 영어 채널로 같은 OAuth 클라이언트에서 발급하세요. 토큰이 없는 채널은 조회수만 수집합니다. 어느 채널이 연결됐는지는 실행 결과의 '참고'에 나옵니다.
 - 끄기: Variables에 `ENABLE_METRICS` = `false`
