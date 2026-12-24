@@ -75,8 +75,9 @@ jobs:
           if [ -n "$CASE_ID" ]; then args+=(--case-id "$CASE_ID"); fi
           python -m shorts.main "${args[@]}"
 
-      - name: Upload video as artifact (테스트 모드)
-        if: always() && env.TEST_MODE == 'true'
+      # 테스트 모드 + 실제 발행 모두 보관: 틱톡은 이 파일과 post.txt의 [TikTok] 캡션으로 직접 업로드
+      - name: Upload video as artifact
+        if: always()
         uses: actions/upload-artifact@v5
         with:
           name: short-${{ github.run_number }}

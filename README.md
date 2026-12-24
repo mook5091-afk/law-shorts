@@ -180,3 +180,15 @@ data/state.json   발행 이력·검증 실패 횟수
 **필요한 Secrets:** `SHORTS_SHEET_ID`, `GEMINI_API_KEY`, `YT_CLIENT_ID`, `YT_CLIENT_SECRET`, `YT_REFRESH_TOKEN`, (인스타) `IG_USER_ID`, `IG_ACCESS_TOKEN`
 **유튜브 토큰은 `scripts/get_youtube_token.py`로 발급**(유튜브 업로드 + 시트 권한을 한 번에 받음). 구글 클라우드 프로젝트에서 **YouTube Data API v3와 Google Sheets API 둘 다** 사용 설정해야 합니다.
 점검: Actions → backup-shorts → Run workflow → `dry-run`(계획만 출력)
+
+## 플랫폼별 성과 비교 (배포 다각화 실험)
+
+같은 영상을 유튜브·인스타(·틱톡)에 올린 뒤, 어느 플랫폼에서 더 오래 보는지 자동으로 비교합니다.
+
+- `shorts-metrics` 워크플로가 매일 KST 08:07에 `숏폼로그` 시트와 `data/state.json`의 링크를 모아 지표를 수집합니다.
+- 결과는 같은 시트의 **`성과비교`**(영상별)와 **`성과요약`**(플랫폼·형식별) 탭에 기록됩니다(탭이 없으면 자동 생성).
+- 공정한 비교를 위해 **게시 후 7일**이 지난 영상만 요약합니다(`METRICS_MIN_AGE_DAYS`로 변경).
+- 비교 기준은 **평균 시청률 = 평균 시청시간 ÷ 영상 길이**입니다. 플랫폼마다 '완료율' 정의가 달라서 이 기준으로 맞췄습니다.
+- 필요 권한: 토큰 발급 스크립트가 `youtube.readonly`, `yt-analytics.readonly`(읽기 전용)을 함께 요청합니다.
+- 틱톡: 공식 API는 앱 심사 전에는 비공개 게시만 가능하므로 자동 업로드하지 않습니다. 매 실행의 Artifact에 있는 `short.mp4`와 `post.txt`의 `[TikTok]` 캡션으로 직접 올리세요.
+- 끄기: Variables에 `ENABLE_METRICS` = `false`
