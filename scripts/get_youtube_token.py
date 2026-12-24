@@ -14,6 +14,8 @@ from google_auth_oauthlib.flow import InstalledAppFlow
 SCOPES = [
     "https://www.googleapis.com/auth/youtube.upload",
     "https://www.googleapis.com/auth/spreadsheets",  # 숏폼로그 시트 읽기/기록(백업 자동화용)
+    "https://www.googleapis.com/auth/youtube.readonly",  # 조회수·영상 길이(성과 비교용, 읽기 전용)
+    "https://www.googleapis.com/auth/yt-analytics.readonly",  # 평균 시청률(성과 비교용, 읽기 전용)
 ]
 
 if len(sys.argv) != 2:

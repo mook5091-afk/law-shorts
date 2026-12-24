@@ -15,7 +15,7 @@ import traceback
 from pathlib import Path
 
 from . import cases as C
-from .config import DISCLAIMER_NARRATION, OUTPUT_DIR, ROOT, Settings, redact
+from .config import DISCLAIMER, DISCLAIMER_NARRATION, OUTPUT_DIR, ROOT, Settings, redact
 from .llm import LLMError, generate_script, validate_script_shape, verify_script
 from .media import build_video
 from .notify import notify_failure
@@ -61,14 +61,29 @@ def make_script(settings: Settings, case: dict, use_fixture: bool) -> dict:
     raise Skip(f"대본이 {MAX_SCRIPT_ATTEMPTS}회 연속 안전 필터(연도·사건번호·조문번호)에 걸림")
 
 
-def build_texts(case: dict, script: dict) -> tuple[str, str, str]:
-    tags = " ".join(dict.fromkeys(script["hashtags"] + ["#노동법", "#판례", "#Shorts"]))
+# 플랫폼별 해시태그: 공통 주제 태그 + 각 플랫폼에서 통용되는 태그(첫 3초 영상은 동일하게 유지 → 플랫폼만 비교)
+PLATFORM_TAGS = {
+    "instagram": ["#노동법", "#판례", "#릴스", "#직장인"],
+    "youtube": ["#노동법", "#판례", "#Shorts"],
+    "tiktok": ["#노동법", "#판례", "#직장인", "#알아두면쓸모있는"],
+}
+
+
+def _tags(script: dict, platform: str, limit: int) -> str:
+    return " ".join(list(dict.fromkeys(script["hashtags"] + PLATFORM_TAGS[platform]))[:limit])
+
+
+def build_texts(case: dict, script: dict) -> dict[str, str]:
     source = f"{case['court']} {case['date']} {case['case_no']} ({case['title']})"
     disclaimer = f"※ {DISCLAIMER_NARRATION}\n※ 개별 사안은 노무사·변호사와 상담하세요."
-    ig_caption = f"{script['caption']}\n\n📌 판례: {source}\n{disclaimer}\n\n{tags}"
-    yt_title = f"{script['youtube_title'] or case['title']} #Shorts"
-    yt_desc = f"{script['caption']}\n\n판례: {source}\n판결요지: {case['holding']}\n\n{disclaimer}\n\n{tags}"
-    return ig_caption, yt_title, yt_desc
+    return {
+        "ig_caption": f"{script['caption']}\n\n📌 판례: {source}\n{disclaimer}\n\n{_tags(script, 'instagram', 12)}",
+        "yt_title": f"{script['youtube_title'] or case['title']} #Shorts",
+        "yt_desc": (f"{script['caption']}\n\n판례: {source}\n판결요지: {case['holding']}\n\n{disclaimer}\n\n"
+                    f"{_tags(script, 'youtube', 10)}"),
+        # 틱톡은 자동 업로드가 없으므로(앱 심사 전엔 비공개만 가능) 붙여넣기용 캡션을 만든다
+        "tiktok_caption": f"{script['caption']}\n※ {DISCLAIMER}\n{_tags(script, 'tiktok', 6)}",
+    }
 
 
 class NotConfigured(Exception):
@@ -123,9 +138,11 @@ def run(args: argparse.Namespace, settings: Settings) -> int:
 
     # 3) 음성 + 영상
     video = build_video(settings, case, script, workdir / "build", workdir / "short.mp4", offline=args.offline)
-    ig_caption, yt_title, yt_desc = build_texts(case, script)
-    (workdir / "post.txt").write_text(f"[Instagram]\n{ig_caption}\n\n[YouTube]\n{yt_title}\n\n{yt_desc}\n",
-                                      encoding="utf-8")
+    texts = build_texts(case, script)
+    ig_caption, yt_title, yt_desc = texts["ig_caption"], texts["yt_title"], texts["yt_desc"]
+    (workdir / "post.txt").write_text(
+        f"[Instagram]\n{ig_caption}\n\n[YouTube]\n{yt_title}\n\n{yt_desc}\n\n[TikTok]\n{texts['tiktok_caption']}\n",
+        encoding="utf-8")
     print(f"[video] {video}")
 
     if args.test:

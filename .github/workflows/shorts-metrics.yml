@@ -1,0 +1,46 @@
+name: shorts-metrics
+
+# 플랫폼별 성과 비교: 매일 유튜브·인스타 지표를 모아 시트 '성과비교'·'성과요약' 탭에 기록
+on:
+  schedule:
+    - cron: "7 23 * * *"   # KST 08:07
+  workflow_dispatch:
+    inputs:
+      dry_run:
+        description: "시트에 쓰지 않고 결과만 출력"
+        type: boolean
+        default: true
+
+permissions:
+  contents: read
+
+concurrency:
+  group: shorts-metrics
+  cancel-in-progress: false
+
+jobs:
+  metrics:
+    if: github.event_name == 'workflow_dispatch' || vars.ENABLE_METRICS != 'false'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.12"
+          cache: pip
+      - run: pip install -r requirements.txt
+      - name: Collect metrics
+        env:
+          SHORTS_SHEET_ID: ${{ secrets.SHORTS_SHEET_ID }}
+          IG_USER_ID: ${{ secrets.IG_USER_ID }}
+          IG_ACCESS_TOKEN: ${{ secrets.IG_ACCESS_TOKEN }}
+          YT_CLIENT_ID: ${{ secrets.YT_CLIENT_ID }}
+          YT_CLIENT_SECRET: ${{ secrets.YT_CLIENT_SECRET }}
+          YT_REFRESH_TOKEN: ${{ secrets.YT_REFRESH_TOKEN }}
+          METRICS_MIN_AGE_DAYS: ${{ vars.METRICS_MIN_AGE_DAYS }}
+          TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+          TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
+          DRY_RUN: ${{ inputs.dry_run }}
+        run: |
+          if [ "$DRY_RUN" = "true" ]; then python -m shorts.metrics --dry-run; else python -m shorts.metrics; fi
